@@ -224,18 +224,20 @@
   ];
 
   const DENSITY_RAMP = ' .,:;-=+*o08#%@';
-  const GRID_COLS = 118;
-  const GRID_ROWS = 74;
+  const BASE_COLS = 118;
+  const BASE_ROWS = 74;
 
   let offCanvas = null;
   let offCtx = null;
 
-  function ensureOffscreen() {
+  function ensureOffscreen(cols, rows) {
     if (!offCanvas) {
       offCanvas = document.createElement('canvas');
-      offCanvas.width = GRID_COLS;
-      offCanvas.height = GRID_ROWS;
       offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (offCanvas.width !== cols || offCanvas.height !== rows) {
+      offCanvas.width = cols;
+      offCanvas.height = rows;
     }
     return { canvas: offCanvas, ctx: offCtx };
   }
@@ -868,16 +870,20 @@
      4. Depth-Sorted 3D Scene Assembly
      ======================================================================== */
 
-  function paintBouquetSceneToBuffer(bouquet, progress, time) {
-    const { ctx } = ensureOffscreen();
-    ctx.clearRect(0, 0, GRID_COLS, GRID_ROWS);
+  function paintBouquetSceneToBuffer(bouquet, progress, time, cols, rows) {
+    const { ctx } = ensureOffscreen(cols, rows);
+    ctx.save();
+    ctx.clearRect(0, 0, cols, rows);
     ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, GRID_COLS, GRID_ROWS);
+    ctx.fillRect(0, 0, cols, rows);
 
-    const cx = GRID_COLS * 0.5;
-    const cy = GRID_ROWS * 0.45;
+    // Scale logical 118x74 botanical coordinate space cleanly into adaptive mobile/desktop grid
+    ctx.scale(cols / BASE_COLS, rows / BASE_ROWS);
+
+    const cx = BASE_COLS * 0.5;
+    const cy = BASE_ROWS * 0.45;
     const tieY = cy + 16;
-    const bottomY = GRID_ROWS - 4;
+    const bottomY = BASE_ROWS - 4;
     const yaw = time * bouquet.rotationSpeed;
     const leafCol = bouquet.preset.leafTone;
 
@@ -980,6 +986,7 @@
       }
     }
 
+    ctx.restore();
     return bloomCenters;
   }
 
@@ -1024,30 +1031,35 @@
     }
   }
 
-  function renderSpaceScene(canvas, bouquet, progress, time) {
+  function renderSpaceScene(canvas, bouquet, progress, time, viewW, viewH) {
     const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
+    const w = viewW || canvas.width;
+    const h = viewH || canvas.height;
+    const isMobile = w < 600;
 
     drawStarfield(ctx, w, h, time);
 
     if (!bouquet) return;
 
-    const bloomCenters = paintBouquetSceneToBuffer(bouquet, progress, time);
-    const { ctx: octx } = ensureOffscreen();
-    const img = octx.getImageData(0, 0, GRID_COLS, GRID_ROWS).data;
-    const lumGrid = new Float32Array(GRID_COLS * GRID_ROWS);
+    // Adaptive ASCII grid density so characters never overlap on narrow phone screens!
+    const gridCols = isMobile ? Math.max(54, Math.min(72, Math.floor((w - 16) / 6.2))) : BASE_COLS;
+    const gridRows = isMobile ? Math.round((gridCols * BASE_ROWS) / BASE_COLS) : BASE_ROWS;
 
-    for (let i = 0; i < GRID_COLS * GRID_ROWS; i++) {
+    const bloomCenters = paintBouquetSceneToBuffer(bouquet, progress, time, gridCols, gridRows);
+    const { ctx: octx } = ensureOffscreen(gridCols, gridRows);
+    const img = octx.getImageData(0, 0, gridCols, gridRows).data;
+    const lumGrid = new Float32Array(gridCols * gridRows);
+
+    for (let i = 0; i < gridCols * gridRows; i++) {
       const p = i * 4;
       lumGrid[i] = (0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2]) / 255;
     }
 
-    const padTop = Math.max(12, h * 0.025);
-    const padBottom = Math.max(82, h * 0.125);
-    const availW = w - 28;
+    const padTop = Math.max(12, h * (isMobile ? 0.05 : 0.025));
+    const padBottom = isMobile ? Math.max(128, h * 0.18) : Math.max(88, h * 0.13);
+    const availW = w - (isMobile ? 12 : 28);
     const availH = h - padTop - padBottom;
-    const aspect = (GRID_COLS * 0.62) / GRID_ROWS;
+    const aspect = (BASE_COLS * 0.62) / BASE_ROWS;
 
     let stageW = availW;
     let stageH = stageW / aspect;
@@ -1057,21 +1069,22 @@
     }
 
     const originX = (w - stageW) * 0.5;
-    const originY = padTop + (availH - stageH) * 0.5;
-    const cellW = stageW / GRID_COLS;
-    const cellH = stageH / GRID_ROWS;
-    const fontSize = Math.max(8, Math.round(Math.min(cellW * 1.38, cellH * 1.08)));
+    const originY = padTop + (availH - stageH) * (isMobile ? 0.42 : 0.5);
+    const cellW = stageW / gridCols;
+    const cellH = stageH / gridRows;
+    const fontSize = Math.max(6, Math.round(Math.min(cellW * 1.42, cellH * 1.08)));
 
     ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const nameChars = bouquet.cleanChars;
-    const shimmerTick = Math.floor(time * 4);
+    const scaleXToBase = BASE_COLS / gridCols;
+    const scaleYToBase = BASE_ROWS / gridRows;
 
-    for (let y = 0; y < GRID_ROWS; y++) {
-      for (let x = 0; x < GRID_COLS; x++) {
-        const idx = y * GRID_COLS + x;
+    for (let y = 0; y < gridRows; y++) {
+      for (let x = 0; x < gridCols; x++) {
+        const idx = y * gridCols + x;
         const lum = lumGrid[idx];
         if (lum < 0.06) continue;
 
@@ -1083,15 +1096,15 @@
         let ch = ' ';
         let isEdge = false;
 
-        if (x > 0 && x < GRID_COLS - 1 && y > 0 && y < GRID_ROWS - 1) {
-          const tl = lumGrid[(y - 1) * GRID_COLS + (x - 1)];
-          const tc = lumGrid[(y - 1) * GRID_COLS + x];
-          const tr = lumGrid[(y - 1) * GRID_COLS + (x + 1)];
-          const ml = lumGrid[y * GRID_COLS + (x - 1)];
-          const mr = lumGrid[y * GRID_COLS + (x + 1)];
-          const bl = lumGrid[(y + 1) * GRID_COLS + (x - 1)];
-          const bc = lumGrid[(y + 1) * GRID_COLS + x];
-          const br = lumGrid[(y + 1) * GRID_COLS + (x + 1)];
+        if (x > 0 && x < gridCols - 1 && y > 0 && y < gridRows - 1) {
+          const tl = lumGrid[(y - 1) * gridCols + (x - 1)];
+          const tc = lumGrid[(y - 1) * gridCols + x];
+          const tr = lumGrid[(y - 1) * gridCols + (x + 1)];
+          const ml = lumGrid[y * gridCols + (x - 1)];
+          const mr = lumGrid[y * gridCols + (x + 1)];
+          const bl = lumGrid[(y + 1) * gridCols + (x - 1)];
+          const bc = lumGrid[(y + 1) * gridCols + x];
+          const br = lumGrid[(y + 1) * gridCols + (x + 1)];
 
           const gx = -tl - 2 * ml - bl + tr + 2 * mr + br;
           const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
@@ -1108,10 +1121,12 @@
           }
         }
 
+        const bx = x * scaleXToBase;
+        const by = y * scaleYToBase;
         let inBloom = false;
         for (let k = 0; k < bloomCenters.length; k++) {
           const bc = bloomCenters[k];
-          if (Math.hypot(x - bc.x, y - bc.y) <= bc.r * 1.05) {
+          if (Math.hypot(bx - bc.x, by - bc.y) <= bc.r * 1.05) {
             inBloom = true;
             break;
           }
@@ -1123,7 +1138,6 @@
 
         if (!isEdge) {
           if (inBloom && lum > 0.2) {
-            // Weave the full name horizontally and consecutively across illuminated petals so it reads clearly!
             const word = `${nameChars}·`;
             const rowShift = (y % 4) * 3;
             const charIdx = (x + rowShift) % word.length;
@@ -1144,7 +1158,6 @@
         }
 
         if (isNameLetter) {
-          // Gently brighten name letters toward luminous pastel-white so the word pops crisply inside petals
           const lr = Math.min(255, Math.round(r * 0.68 + 255 * 0.32));
           const lg = Math.min(255, Math.round(g * 0.68 + 255 * 0.32));
           const lb = Math.min(255, Math.round(b * 0.68 + 255 * 0.32));
@@ -1162,11 +1175,12 @@
       const label = `[  ${bouquet.name}  ]`;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = '700 17px "IBM Plex Mono", monospace';
-      const boxW = Math.max(170, Math.min(w - 48, ctx.measureText(label).width + 46));
-      const boxH = 36;
+      ctx.font = `700 ${isMobile ? 15 : 17}px "IBM Plex Mono", monospace`;
+      const boxW = Math.max(isMobile ? 150 : 170, Math.min(w - 32, ctx.measureText(label).width + 40));
+      const boxH = isMobile ? 34 : 36;
       const boxX = (w - boxW) * 0.5;
-      const boxY = Math.min(h - 70, originY + stageH + 6);
+      const maxBoxY = isMobile ? h - 108 : h - 70;
+      const boxY = Math.min(maxBoxY, originY + stageH + (isMobile ? 10 : 6));
 
       ctx.fillStyle = 'rgba(12, 5, 22, 0.94)';
       ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -1184,9 +1198,9 @@
       ctx.shadowBlur = 0;
 
       // Subtle bouquet variety subtitle underneath nameplate
-      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      ctx.font = `600 ${isMobile ? 10.5 : 11}px "IBM Plex Mono", monospace`;
       ctx.fillStyle = 'rgba(205, 168, 255, 0.82)';
-      ctx.fillText(`— ${bouquet.title} —`, w * 0.5, boxY + boxH + 15);
+      ctx.fillText(`— ${bouquet.title} —`, w * 0.5, boxY + boxH + 15, w - 24);
       ctx.restore();
     }
   }

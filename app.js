@@ -16,10 +16,17 @@
   let lastFrameTime = performance.now();
   let lastRenderTime = 0;
   let elapsed = 0;
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
 
   function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function showPrompt() {
@@ -95,7 +102,7 @@
     // Smooth ~24fps retro terminal cadence
     if (now - lastRenderTime >= 40) {
       lastRenderTime = now;
-      IBMFlora.renderSpaceScene(canvas, currentBouquet, progress, elapsed);
+      IBMFlora.renderSpaceScene(canvas, currentBouquet, progress, elapsed, viewW, viewH);
     }
 
     requestAnimationFrame(tick);
