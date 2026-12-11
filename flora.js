@@ -1117,9 +1117,18 @@
           }
         }
 
+        const px = originX + x * cellW;
+        const py = originY + y * cellH;
+        let isNameLetter = false;
+
         if (!isEdge) {
-          if (inBloom && lum > 0.24 && (x + y) % 2 === 0) {
-            ch = nameChars[(x + y * 2 + Math.floor(shimmerTick * 0.25)) % nameChars.length];
+          if (inBloom && lum > 0.2) {
+            // Weave the full name horizontally and consecutively across illuminated petals so it reads clearly!
+            const word = `${nameChars}·`;
+            const rowShift = (y % 4) * 3;
+            const charIdx = (x + rowShift) % word.length;
+            ch = word[charIdx];
+            isNameLetter = ch !== '·';
           } else {
             const rampIdx = Math.min(
               DENSITY_RAMP.length - 1,
@@ -1129,15 +1138,20 @@
           }
         }
 
-        const px = originX + x * cellW;
-        const py = originY + y * cellH;
-
         if (lum > 0.14) {
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(lum * 0.16).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(lum * 0.18).toFixed(3)})`;
           ctx.fillRect(px, py, cellW + 0.4, cellH + 0.4);
         }
 
-        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        if (isNameLetter) {
+          // Gently brighten name letters toward luminous pastel-white so the word pops crisply inside petals
+          const lr = Math.min(255, Math.round(r * 0.68 + 255 * 0.32));
+          const lg = Math.min(255, Math.round(g * 0.68 + 255 * 0.32));
+          const lb = Math.min(255, Math.round(b * 0.68 + 255 * 0.32));
+          ctx.fillStyle = `rgb(${lr}, ${lg}, ${lb})`;
+        } else {
+          ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        }
         ctx.fillText(ch, px + cellW * 0.5, py + cellH * 0.54);
       }
     }
@@ -1148,28 +1162,31 @@
       const label = `[  ${bouquet.name}  ]`;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = '700 15px "IBM Plex Mono", monospace';
-      const boxW = Math.max(150, Math.min(w - 48, ctx.measureText(label).width + 40));
-      const boxH = 32;
+      ctx.font = '700 17px "IBM Plex Mono", monospace';
+      const boxW = Math.max(170, Math.min(w - 48, ctx.measureText(label).width + 46));
+      const boxH = 36;
       const boxX = (w - boxW) * 0.5;
-      const boxY = Math.min(h - 68, originY + stageH + 8);
+      const boxY = Math.min(h - 70, originY + stageH + 6);
 
-      ctx.fillStyle = 'rgba(12, 5, 22, 0.92)';
+      ctx.fillStyle = 'rgba(12, 5, 22, 0.94)';
       ctx.fillRect(boxX, boxY, boxW, boxH);
-      ctx.strokeStyle = '#b97aff';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#c48bff';
+      ctx.lineWidth = 1.6;
       ctx.strokeRect(boxX, boxY, boxW, boxH);
       ctx.strokeRect(boxX + 3, boxY + 3, boxW - 6, boxH - 6);
 
-      ctx.fillStyle = '#f7ecff';
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(185, 122, 255, 0.75)';
+      ctx.shadowBlur = 8;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, w * 0.5, boxY + boxH * 0.5 + 0.5, boxW - 20);
+      ctx.shadowBlur = 0;
 
       // Subtle bouquet variety subtitle underneath nameplate
       ctx.font = '600 11px "IBM Plex Mono", monospace';
-      ctx.fillStyle = 'rgba(205, 168, 255, 0.78)';
-      ctx.fillText(`— ${bouquet.title} —`, w * 0.5, boxY + boxH + 14);
+      ctx.fillStyle = 'rgba(205, 168, 255, 0.82)';
+      ctx.fillText(`— ${bouquet.title} —`, w * 0.5, boxY + boxH + 15);
       ctx.restore();
     }
   }
