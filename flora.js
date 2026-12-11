@@ -658,15 +658,18 @@
       const lProg = easeOutCubic(clamp01((bp - layerDelay) / (1 - layerDelay)));
       if (lProg <= 0.02) continue;
 
-      const lScale = 1 - layer * 0.25;
-      const count = layer === 0 ? b.petals : Math.max(5, b.petals - layer);
+      const lScale = 1 - layer * 0.28;
+      const count = layer === 0 ? Math.min(8, b.petals) : Math.max(5, Math.min(7, b.petals - layer));
       const len = radius * lScale * lProg;
+      // Sleeker sculpted petal width so clear dark notches appear between outer petals (unmistakably flower-shaped!)
       const widRatio =
         b.shape === 'sunflower' || b.shape === 'daisy'
-          ? 0.24
+          ? 0.22
           : b.shape === 'dahlia' || b.shape === 'lily'
-            ? 0.34
-            : 0.48;
+            ? 0.28
+            : b.shape === 'sakura' || b.shape === 'poppy' || b.shape === 'hibiscus'
+              ? 0.38
+              : 0.35;
       const wid = radius * widRatio * lScale * lProg;
       const angleBase = b.rot + yaw * 0.35 + (layer * Math.PI) / count;
 
@@ -682,33 +685,39 @@
       }
     }
 
-    // Flower Center Core (bigger rich dark disc for sunflower/poppy, golden glowing stamen for others!)
-    if (bp > 0.28) {
-      const coreP = easeOutCubic((bp - 0.28) / 0.72);
-      const coreScale = b.shape === 'sunflower' ? 0.42 : b.shape === 'daisy' ? 0.34 : 0.25;
-      const coreR = Math.max(1.6, radius * coreScale * coreP);
-      const coreGrad = ctx.createRadialGradient(-coreR * 0.2, -coreR * 0.2, 0.2, 0, 0, coreR);
+    // Crisp dark contrast ring + bright luminous circular flower center so every bloom pops unmistakably!
+    if (bp > 0.24) {
+      const coreP = easeOutCubic((bp - 0.24) / 0.76);
+      const coreScale = b.shape === 'sunflower' ? 0.38 : b.shape === 'daisy' ? 0.34 : 0.29;
+      const coreR = Math.max(1.8, radius * coreScale * coreP);
+
+      // Dark separation ring around center
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR * 1.24, 0, Math.PI * 2);
+      ctx.fill();
+
+      const coreGrad = ctx.createRadialGradient(-coreR * 0.15, -coreR * 0.15, 0.2, 0, 0, coreR);
       if (b.shape === 'sunflower' || b.shape === 'poppy') {
-        coreGrad.addColorStop(0, shadeColor([150, 96, 48], light, 1));
-        coreGrad.addColorStop(0.55, shadeColor(pal.core, light, 1));
-        coreGrad.addColorStop(1, 'rgba(24, 12, 8, 0.95)');
+        coreGrad.addColorStop(0, shadeColor([255, 224, 108], light, 1));
+        coreGrad.addColorStop(0.55, shadeColor([138, 74, 28], light, 1));
+        coreGrad.addColorStop(1, shadeColor([255, 214, 92], light, 1));
       } else {
         coreGrad.addColorStop(0, '#ffffff');
-        coreGrad.addColorStop(0.48, shadeColor(pal.core, light, 1));
-        coreGrad.addColorStop(1, shadeColor(pal.outer, light * 0.85, 0.9));
+        coreGrad.addColorStop(0.62, shadeColor(pal.core, light * 1.15, 1));
+        coreGrad.addColorStop(1, shadeColor(pal.mid, light, 0.95));
       }
       ctx.fillStyle = coreGrad;
       ctx.beginPath();
       ctx.arc(0, 0, coreR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Long protruding hibiscus golden stamen
       if (b.shape === 'hibiscus') {
         ctx.strokeStyle = shadeColor(pal.core, 1.2, 1);
-        ctx.lineWidth = 1.1;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(radius * 0.36 * coreP, -radius * 0.48 * coreP);
+        ctx.lineTo(radius * 0.38 * coreP, -radius * 0.52 * coreP);
         ctx.stroke();
       }
     }
@@ -876,42 +885,44 @@
      4. Depth-Sorted 3D Scene Assembly
      ======================================================================== */
 
-  function paintBouquetSceneToBuffer(bouquet, progress, time, cols, rows, isMobile) {
+  function paintBouquetSceneToBuffer(bouquet, progress, time, cols, rows, isMobile, transform) {
     const { ctx } = ensureOffscreen(cols, rows);
     ctx.save();
     ctx.clearRect(0, 0, cols, rows);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, cols, rows);
 
-    // Scale logical 118x74 botanical coordinate space cleanly into adaptive mobile/desktop grid
-    ctx.scale(cols / BASE_COLS, rows / BASE_ROWS);
+    // Exact 1:1 screen-aspect-corrected transform (circles painted in logical units render as TRUE circles on screen!)
+    ctx.translate(transform.originBufX, transform.originBufY);
+    ctx.scale(transform.scaleX, transform.scaleY);
 
-    const cx = BASE_COLS * 0.5;
-    const cy = BASE_ROWS * (isMobile ? 0.44 : 0.45);
-    const tieY = cy + (isMobile ? 19 : 16);
-    const bottomY = BASE_ROWS - 3;
+    // Logical origin (0, 0) is the heart of the bouquet; top crown reaches ~-27, vase bottom reaches ~+27
+    const cx = 0;
+    const cy = -2;
+    const tieY = 11;
+    const bottomY = 26;
     const yaw = time * bouquet.rotationSpeed;
     const leafCol = bouquet.preset.leafTone;
 
-    // On narrow mobile screens, spread flowers further apart & keep 7-8 well-spaced blooms so every single flower stands out clearly!
-    const spreadX = isMobile ? 1.32 : 1.0;
-    const spreadY = isMobile ? 1.18 : 1.0;
-    const radiusMult = isMobile ? 0.76 : 1.0;
-    const activeBlooms = isMobile ? bouquet.blooms.slice(0, 8) : bouquet.blooms;
-    const activeLeaves = isMobile ? bouquet.leaves.slice(0, 8) : bouquet.leaves;
+    // On mobile, pick 6 well-spaced, bold blooms so EVERY flower is wide, round, and unmistakably distinct!
+    const spreadX = isMobile ? 1.08 : 1.05;
+    const spreadY = isMobile ? 0.96 : 0.98;
+    const radiusMult = isMobile ? 0.96 : 1.0;
+    const activeBlooms = isMobile ? bouquet.blooms.slice(0, 6) : bouquet.blooms;
+    const activeLeaves = isMobile ? bouquet.leaves.slice(0, 7) : bouquet.leaves;
 
     // Falling stardust particles
     const rainAlphaScale = progress < 0.95 ? 1 : 0.34;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 16; i++) {
       const phase = (time * 0.82 + i * 0.17) % 1;
-      const sx = cx + Math.sin(i * 2.9 + time * 0.7) * 24;
-      const sy = phase * (tieY + 4);
+      const sx = cx + Math.sin(i * 2.9 + time * 0.7) * 22;
+      const sy = -28 + phase * 42;
       const a = (1 - Math.abs(phase - 0.5) * 1.8) * 0.85 * rainAlphaScale;
       if (a > 0.08) {
         ctx.fillStyle = i % 3 === 0
           ? `rgba(255, 224, 128, ${a.toFixed(2)})`
           : `rgba(92, 222, 255, ${a.toFixed(2)})`;
-        ctx.fillRect(sx, sy, 1.2, 1.7);
+        ctx.fillRect(sx, sy, 1.1, 1.4);
       }
     }
 
@@ -1055,11 +1066,38 @@
 
     if (!bouquet) return;
 
-    // Adaptive ASCII grid density so characters never overlap & tall mobile screens show every bloom clearly!
-    const gridCols = isMobile ? Math.max(60, Math.min(72, Math.floor((w - 10) / 5.7))) : BASE_COLS;
-    const gridRows = isMobile ? Math.round(gridCols * 0.84) : BASE_ROWS;
+    // High-resolution Retina ASCII grid fitted to screen with TRUE 1:1 circle aspect ratio (no skinny squishing!)
+    const padTop = Math.max(12, h * (isMobile ? 0.04 : 0.02));
+    const padBottom = isMobile ? Math.max(140, h * 0.19) : Math.max(94, h * 0.13);
+    const availW = w - (isMobile ? 10 : 24);
+    const availH = h - padTop - padBottom;
 
-    const bloomCenters = paintBouquetSceneToBuffer(bouquet, progress, time, gridCols, gridRows, isMobile);
+    // Choose stage rectangle matching bouquet proportion (~0.88 width:height on mobile, ~1.05 on desktop)
+    const targetAspect = isMobile ? 0.82 : 1.02;
+    let stageW = availW;
+    let stageH = stageW / targetAspect;
+    if (stageH > availH) {
+      stageH = availH;
+      stageW = stageH * targetAspect;
+    }
+
+    const gridCols = isMobile ? 84 : 118;
+    const gridRows = isMobile ? 64 : 74;
+    const originX = (w - stageW) * 0.5;
+    const originY = padTop + (availH - stageH) * 0.48;
+    const cellW = stageW / gridCols;
+    const cellH = stageH / gridRows;
+
+    // Logical bouquet spans ~56 wide x ~60 tall (-30..+30); fit cleanly with 90% fill and ZERO top clipping!
+    const pxPerUnit = Math.min((stageW * 0.90) / 56, (stageH * 0.90) / 62);
+    const transform = {
+      originBufX: gridCols * 0.5,
+      originBufY: gridRows * 0.54,
+      scaleX: pxPerUnit / cellW,
+      scaleY: pxPerUnit / cellH
+    };
+
+    const bloomCenters = paintBouquetSceneToBuffer(bouquet, progress, time, gridCols, gridRows, isMobile, transform);
     const { ctx: octx } = ensureOffscreen(gridCols, gridRows);
     const img = octx.getImageData(0, 0, gridCols, gridRows).data;
     const lumGrid = new Float32Array(gridCols * gridRows);
@@ -1069,32 +1107,13 @@
       lumGrid[i] = (0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2]) / 255;
     }
 
-    const padTop = Math.max(12, h * (isMobile ? 0.04 : 0.025));
-    const padBottom = isMobile ? Math.max(132, h * 0.18) : Math.max(88, h * 0.13);
-    const availW = w - (isMobile ? 10 : 28);
-    const availH = h - padTop - padBottom;
-    const aspect = isMobile ? (gridCols * 0.62) / gridRows : (BASE_COLS * 0.62) / BASE_ROWS;
+    const fontSize = Math.max(5.5, Math.min(cellW * 1.48, cellH * 1.04));
 
-    let stageW = availW;
-    let stageH = stageW / aspect;
-    if (stageH > availH) {
-      stageH = availH;
-      stageW = stageH * aspect;
-    }
-
-    const originX = (w - stageW) * 0.5;
-    const originY = padTop + (availH - stageH) * (isMobile ? 0.42 : 0.5);
-    const cellW = stageW / gridCols;
-    const cellH = stageH / gridRows;
-    const fontSize = Math.max(6, Math.round(Math.min(cellW * 1.42, cellH * 1.08)));
-
-    ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
+    ctx.font = `700 ${fontSize.toFixed(1)}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const nameChars = bouquet.cleanChars;
-    const scaleXToBase = BASE_COLS / gridCols;
-    const scaleYToBase = BASE_ROWS / gridRows;
 
     for (let y = 0; y < gridRows; y++) {
       for (let x = 0; x < gridCols; x++) {
@@ -1103,9 +1122,9 @@
         if (lum < 0.06) continue;
 
         const p = idx * 4;
-        const r = Math.min(255, Math.round(img[p] * 1.15));
-        const g = Math.min(255, Math.round(img[p + 1] * 1.15));
-        const b = Math.min(255, Math.round(img[p + 2] * 1.15));
+        const r = Math.min(255, Math.round(img[p] * 1.2));
+        const g = Math.min(255, Math.round(img[p + 1] * 1.2));
+        const b = Math.min(255, Math.round(img[p + 2] * 1.2));
 
         let ch = ' ';
         let isEdge = false;
@@ -1124,7 +1143,7 @@
           const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
           const mag = Math.hypot(gx, gy);
 
-          if (mag > 0.7) {
+          if (mag > 0.94) {
             isEdge = true;
             const angle = Math.atan2(gy, gx);
             const deg = ((angle * 180) / Math.PI + 180) % 180;
@@ -1135,13 +1154,16 @@
           }
         }
 
-        const bx = x * scaleXToBase;
-        const by = y * scaleYToBase;
-        let inBloom = false;
+        // Convert buffer pixel back to isotropic logical bouquet coordinates
+        const bx = (x - transform.originBufX) / transform.scaleX;
+        const by = (y - transform.originBufY) / transform.scaleY;
+        let inPetalRing = false;
         for (let k = 0; k < bloomCenters.length; k++) {
           const bc = bloomCenters[k];
-          if (Math.hypot(bx - bc.x, by - bc.y) <= bc.r * 1.05) {
-            inBloom = true;
+          const dist = Math.hypot(bx - bc.x, by - bc.y);
+          // Weave the name in the outer petal ring while keeping the glowing round center pure & luminous!
+          if (dist <= bc.r * 1.02 && dist >= bc.r * 0.34) {
+            inPetalRing = true;
             break;
           }
         }
@@ -1151,7 +1173,7 @@
         let isNameLetter = false;
 
         if (!isEdge) {
-          if (inBloom && lum > 0.2) {
+          if (inPetalRing && lum > 0.22) {
             const word = `${nameChars}·`;
             const rowShift = (y % 4) * 3;
             const charIdx = (x + rowShift) % word.length;
@@ -1166,15 +1188,15 @@
           }
         }
 
-        if (lum > 0.14) {
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(lum * 0.18).toFixed(3)})`;
-          ctx.fillRect(px, py, cellW + 0.4, cellH + 0.4);
+        if (lum > 0.12) {
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(lum * 0.24).toFixed(3)})`;
+          ctx.fillRect(px, py, cellW + 0.5, cellH + 0.5);
         }
 
         if (isNameLetter) {
-          const lr = Math.min(255, Math.round(r * 0.68 + 255 * 0.32));
-          const lg = Math.min(255, Math.round(g * 0.68 + 255 * 0.32));
-          const lb = Math.min(255, Math.round(b * 0.68 + 255 * 0.32));
+          const lr = Math.min(255, Math.round(r * 0.72 + 255 * 0.28));
+          const lg = Math.min(255, Math.round(g * 0.72 + 255 * 0.28));
+          const lb = Math.min(255, Math.round(b * 0.72 + 255 * 0.28));
           ctx.fillStyle = `rgb(${lr}, ${lg}, ${lb})`;
         } else {
           ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;

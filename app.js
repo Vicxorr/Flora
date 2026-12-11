@@ -20,7 +20,7 @@
   let viewH = window.innerHeight;
 
   function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     viewW = window.innerWidth;
     viewH = window.innerHeight;
     canvas.width = Math.round(viewW * dpr);
