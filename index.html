@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IBM FLORA-SYS — Flor ASCII</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <!-- Fullscreen Starry Space & Live Colored ASCII Flower Canvas -->
+  <canvas id="space-canvas" aria-label="Espacio estrellado con flor en arte ASCII"></canvas>
+
+  <!-- Subtle CRT Scanline Layer -->
+  <div class="crt-scanlines" aria-hidden="true"></div>
+
+  <!-- Centered Vintage IBM Name Prompt (Initial Screen) -->
+  <main id="prompt-overlay" class="prompt-overlay">
+    <form id="name-form" class="ibm-prompt-box" autocomplete="off">
+      <div class="ibm-title-bar">
+        <span>■ IBM FLORA-SYS</span>
+        <span>TERMINAL</span>
+      </div>
+
+      <div class="ibm-prompt-body">
+        <label for="name-input" class="ibm-label">C:\FLORA&gt; ESCRIBE UN NOMBRE:</label>
+        <div class="ibm-input-row">
+          <input
+            id="name-input"
+            type="text"
+            maxlength="24"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="TU NOMBRE..."
+            autofocus
+            required
+          />
+          <span class="block-cursor" aria-hidden="true">█</span>
+        </div>
+        <button type="submit" class="ibm-submit-btn">[ ↵ GENERAR RAMO ]</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- Minimal Bottom Controls (only visible after bouquet starts) -->
+  <div id="bottom-controls" class="bottom-controls hidden">
+    <button id="btn-audio" class="reset-btn" type="button">[ ♪ ON ]</button>
+    <button id="btn-reset" class="reset-btn" type="button">[ ESC · OTRO NOMBRE ]</button>
+  </div>
+
+  <script src="audio.js?v=3"></script>
+  <script src="flora.js?v=4"></script>
+  <script src="app.js?v=3"></script>
+</body>
+</html>
