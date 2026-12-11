@@ -546,8 +546,8 @@
 
     ctx.fillStyle = grad;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(16, 4, 12, 0.54)';
-    ctx.lineWidth = 0.55;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.lineWidth = 0.68;
     ctx.stroke();
   }
 
@@ -729,10 +729,16 @@
     ctx.translate(item.proj.sx, item.proj.sy);
     ctx.scale(sideSquash, 1);
 
+    // Crisp dark depth-separation halo behind each bloom so overlapping 3D flowers stay distinctly separated!
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.86)';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.06, 0, Math.PI * 2);
+    ctx.fill();
+
     if (bp < 0.92) {
-      const sparkR = radius * 1.45;
+      const sparkR = radius * 1.38;
       const aura = ctx.createRadialGradient(0, 0, 0.5, 0, 0, sparkR);
-      aura.addColorStop(0, shadeColor(b.palette.core, 1.2, (1 - bp) * 0.6));
+      aura.addColorStop(0, shadeColor(b.palette.core, 1.2, (1 - bp) * 0.55));
       aura.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -870,7 +876,7 @@
      4. Depth-Sorted 3D Scene Assembly
      ======================================================================== */
 
-  function paintBouquetSceneToBuffer(bouquet, progress, time, cols, rows) {
+  function paintBouquetSceneToBuffer(bouquet, progress, time, cols, rows, isMobile) {
     const { ctx } = ensureOffscreen(cols, rows);
     ctx.save();
     ctx.clearRect(0, 0, cols, rows);
@@ -881,11 +887,18 @@
     ctx.scale(cols / BASE_COLS, rows / BASE_ROWS);
 
     const cx = BASE_COLS * 0.5;
-    const cy = BASE_ROWS * 0.45;
-    const tieY = cy + 16;
-    const bottomY = BASE_ROWS - 4;
+    const cy = BASE_ROWS * (isMobile ? 0.44 : 0.45);
+    const tieY = cy + (isMobile ? 19 : 16);
+    const bottomY = BASE_ROWS - 3;
     const yaw = time * bouquet.rotationSpeed;
     const leafCol = bouquet.preset.leafTone;
+
+    // On narrow mobile screens, spread flowers further apart & keep 7-8 well-spaced blooms so every single flower stands out clearly!
+    const spreadX = isMobile ? 1.32 : 1.0;
+    const spreadY = isMobile ? 1.18 : 1.0;
+    const radiusMult = isMobile ? 0.76 : 1.0;
+    const activeBlooms = isMobile ? bouquet.blooms.slice(0, 8) : bouquet.blooms;
+    const activeLeaves = isMobile ? bouquet.leaves.slice(0, 8) : bouquet.leaves;
 
     // Falling stardust particles
     const rainAlphaScale = progress < 0.95 ? 1 : 0.34;
@@ -904,19 +917,20 @@
 
     const drawItems = [];
 
-    bouquet.leaves.forEach((leaf) => {
+    activeLeaves.forEach((leaf) => {
       const lp = clamp01((progress - leaf.startT) / (leaf.endT - leaf.startT));
       if (lp <= 0.01) return;
-      const proj = project3D(leaf.x, leaf.y, leaf.z, yaw, cx, cy);
+      const proj = project3D(leaf.x * spreadX, leaf.y * spreadY, leaf.z * spreadX, yaw, cx, cy);
       drawItems.push({ kind: 'leaf', depth: proj.depth, proj, leaf, lp });
     });
 
-    bouquet.blooms.forEach((bloom) => {
+    activeBlooms.forEach((bloom) => {
       const sp = clamp01((progress - bloom.stemStart) / (bloom.stemEnd - bloom.stemStart));
       if (sp <= 0.01) return;
-      const proj = project3D(bloom.x, bloom.y, bloom.z, yaw, cx, cy);
-      drawItems.push({ kind: 'stem', depth: proj.depth - 1.5, proj, bloom, sp });
-      drawItems.push({ kind: 'bloom', depth: proj.depth, proj, bloom });
+      const proj = project3D(bloom.x * spreadX, bloom.y * spreadY, bloom.z * spreadX, yaw, cx, cy);
+      const mobileBloom = radiusMult === 1 ? bloom : { ...bloom, radius: bloom.radius * radiusMult };
+      drawItems.push({ kind: 'stem', depth: proj.depth - 1.5, proj, bloom: mobileBloom, sp });
+      drawItems.push({ kind: 'bloom', depth: proj.depth, proj, bloom: mobileBloom });
     });
 
     const vaseProg = clamp01(progress / 0.16);
@@ -1041,11 +1055,11 @@
 
     if (!bouquet) return;
 
-    // Adaptive ASCII grid density so characters never overlap on narrow phone screens!
-    const gridCols = isMobile ? Math.max(54, Math.min(72, Math.floor((w - 16) / 6.2))) : BASE_COLS;
-    const gridRows = isMobile ? Math.round((gridCols * BASE_ROWS) / BASE_COLS) : BASE_ROWS;
+    // Adaptive ASCII grid density so characters never overlap & tall mobile screens show every bloom clearly!
+    const gridCols = isMobile ? Math.max(60, Math.min(72, Math.floor((w - 10) / 5.7))) : BASE_COLS;
+    const gridRows = isMobile ? Math.round(gridCols * 0.84) : BASE_ROWS;
 
-    const bloomCenters = paintBouquetSceneToBuffer(bouquet, progress, time, gridCols, gridRows);
+    const bloomCenters = paintBouquetSceneToBuffer(bouquet, progress, time, gridCols, gridRows, isMobile);
     const { ctx: octx } = ensureOffscreen(gridCols, gridRows);
     const img = octx.getImageData(0, 0, gridCols, gridRows).data;
     const lumGrid = new Float32Array(gridCols * gridRows);
@@ -1055,11 +1069,11 @@
       lumGrid[i] = (0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2]) / 255;
     }
 
-    const padTop = Math.max(12, h * (isMobile ? 0.05 : 0.025));
-    const padBottom = isMobile ? Math.max(128, h * 0.18) : Math.max(88, h * 0.13);
-    const availW = w - (isMobile ? 12 : 28);
+    const padTop = Math.max(12, h * (isMobile ? 0.04 : 0.025));
+    const padBottom = isMobile ? Math.max(132, h * 0.18) : Math.max(88, h * 0.13);
+    const availW = w - (isMobile ? 10 : 28);
     const availH = h - padTop - padBottom;
-    const aspect = (BASE_COLS * 0.62) / BASE_ROWS;
+    const aspect = isMobile ? (gridCols * 0.62) / gridRows : (BASE_COLS * 0.62) / BASE_ROWS;
 
     let stageW = availW;
     let stageH = stageW / aspect;
